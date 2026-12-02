@@ -1,0 +1,77 @@
+# Neon branch plugin, neonctl CLI implementation.
+# plugin.yaml is the same plugin implemented with the Neon API.
+# Both have the same name, params and outputs: install one of them.
+name: neon-branch
+spec:
+  description: >
+    Creates a Neon Postgres branch for each sandbox with neonctl and
+    deletes it with the sandbox. Params: project-id, parent-branch,
+    database-name, role-name. Outputs: connection-string,
+    pooled-connection-string, host, branch-id, branch-name.
+
+  runner:
+    image: node:24.22.3-alpine3.24
+    # The namespace of the Secret that holds the Neon API key. The runner pod
+    # must be in the same namespace to read it.
+    namespace: signadot
+
+    podTemplateOverlay: |
+      spec:
+        containers:
+          - name: main
+            env:
+              - name: NEON_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: neon-api-credentials
+                    key: NEON_API_KEY
+
+  create:
+    - name: createbranch
+      inputs:
+        - name: project-id
+          valueFromSandbox: true
+          as:
+            env: NEON_PROJECT_ID
+        - name: parent-branch
+          valueFromSandbox: true
+          as:
+            env: PARENT_BRANCH
+        - name: database-name
+          valueFromSandbox: true
+          as:
+            env: DATABASE_NAME
+        - name: role-name
+          valueFromSandbox: true
+          as:
+            env: ROLE_NAME
+      script: "@{embed: ./plugin/create-branch-neonctl.sh}"
+      outputs:
+        - name: connection-string
+          valueFromPath: /outputs/connection-string
+          description: Direct Postgres connection string for the branch
+        - name: pooled-connection-string
+          valueFromPath: /outputs/pooled-connection-string
+          description: Pooled (PgBouncer) connection string for the branch
+        - name: host
+          valueFromPath: /outputs/host
+          description: Hostname of the branch's compute
+        - name: branch-id
+          valueFromPath: /outputs/branch-id
+        - name: branch-name
+          valueFromPath: /outputs/branch-name
+
+  delete:
+    - name: deletebranch
+      inputs:
+        - name: project-id
+          valueFromSandbox: true
+          as:
+            env: NEON_PROJECT_ID
+        - name: branch-id
+          valueFromStep:
+            name: createbranch
+            output: branch-id
+          as:
+            env: BRANCH_ID
+      script: "@{embed: ./plugin/delete-branch-neonctl.sh}"
