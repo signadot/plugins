@@ -1,0 +1,38 @@
+name: test-neon-branch
+spec:
+  cluster: "@{cluster}"
+  description: "echo-env with its own Neon database branch"
+
+  resources:
+  - name: neondb
+    plugin: neon-branch
+    params:
+      project-id: "@{project-id}"
+      parent-branch: main
+      database-name: neondb
+
+  defaultRouteGroup:
+    endpoints:
+    - name: echoenv
+      target: "http://echo-env.@{namespace}.svc:8080"
+
+  forks:
+  - forkOf:
+      namespace: "@{namespace}"
+      name: echo-env
+      kind: Deployment
+    customizations:
+      # echo-env prints its environment, so this example passes the branch's
+      # host and name. A real service would usually take
+      # createbranch.connection-string, which contains the role's password.
+      env:
+      - name: PGHOST
+        valueFrom:
+          resource:
+            name: neondb
+            outputKey: createbranch.host
+      - name: NEON_BRANCH
+        valueFrom:
+          resource:
+            name: neondb
+            outputKey: createbranch.branch-name
